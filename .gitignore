@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/
+uv.lock
+
+# Captured API traffic holds tokens, presigned URLs and account data.
+traces/
