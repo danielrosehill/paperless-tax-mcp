@@ -13,7 +13,7 @@
  * interrupted run is simply re-run.
  */
 
-import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import {
@@ -43,15 +43,6 @@ export interface ExportOptions {
   log?: (message: string) => void;
 }
 
-const exists = async (path: string): Promise<boolean> => {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 /** Best-effort date from whichever field the record carries. */
 function parseDate(doc: PaperlessDocument): Date | undefined {
   for (const field of ["dtTrans", "dtCapture"] as const) {
@@ -79,6 +70,36 @@ function directoryFor(out: string, doc: PaperlessDocument): string {
 function extensionFor(url: string): string {
   const match = /\.([A-Za-z0-9]{2,5})$/.exec(url.split("?")[0]);
   return match ? `.${match[1].toLowerCase()}` : ".pdf";
+}
+
+/** Presigned URL → the durable S3 key, dropping the signature query string. */
+const s3Key = (url: string): string => {
+  try {
+    return new URL(url).pathname.replace(/^\/+/, "");
+  } catch {
+    return url.split("?")[0];
+  }
+};
+
+/**
+ * The sidecar body: the record with its presigned URLs replaced by S3 keys.
+ *
+ * Those URLs expire after two hours, so storing them archives dead links — and
+ * because they are re-signed on every listing, keeping them makes each export
+ * rewrite every sidecar with a fresh signature, turning a re-run into a diff of
+ * hundreds of files with no change in the underlying data. The keys carry the
+ * same information and are stable.
+ */
+export function sidecarFor(doc: PaperlessDocument): Record<string, unknown> {
+  const { aDocURLs, sDocURLEdit, sDocTNURL, ...rest } = doc;
+  const keys = [
+    ...(aDocURLs ?? []),
+    ...(sDocURLEdit ? [sDocURLEdit] : []),
+    ...(sDocTNURL ? [sDocTNURL] : []),
+  ].map(s3Key);
+  const out: Record<string, unknown> = { ...rest };
+  if (keys.length) out.aDocKeys = [...new Set(keys)].sort();
+  return out;
 }
 
 export class Exporter {
@@ -136,30 +157,24 @@ export class Exporter {
       sidecar: sidecar.slice(this.out.length + 1),
     };
 
-    // Resumability: an existing sidecar is enough when there is no file to
-    // fetch. `downloadurl` yields .jpg rather than .pdf for a minority of
-    // documents, so look for any non-sidecar file rather than assuming .pdf.
-    if (await exists(sidecar)) {
-      const existing = metadataOnly || !attachment ? undefined : await findPayload(targetDir, docId);
-      if (metadataOnly || !attachment || existing) {
-        this.stats.skipped++;
-        if (existing) record.file = existing.slice(this.out.length + 1);
-        // Flag it here too, so the manifest describes the export the same way
-        // whether this run downloaded the document or found it already there.
-        if (!attachment) record.no_attachment = true;
-        this.manifest.push(record);
-        return;
-      }
-    }
-
+    // Metadata is always rewritten: amounts, tags and supplier details can change
+    // upstream, and the write is local and cheap. Only the file fetch is skipped,
+    // since a document's bytes do not change once exported.
     await mkdir(targetDir, { recursive: true });
-    await writeFile(sidecar, JSON.stringify(doc, null, 2), "utf8");
+    await writeFile(sidecar, JSON.stringify(sidecarFor(doc), null, 2) + "\n", "utf8");
+
+    // `downloadurl` yields .jpg rather than .pdf where bIsPDF is false, so look
+    // for any payload extension rather than assuming .pdf.
+    const existing = metadataOnly || !attachment ? undefined : await findPayload(targetDir, docId);
 
     if (metadataOnly) {
       // nothing further
     } else if (!attachment) {
       this.stats.noAttachment++;
       record.no_attachment = true;
+    } else if (existing) {
+      this.stats.skipped++;
+      record.file = existing.slice(this.out.length + 1);
     } else {
       try {
         const url = await this.client.downloadUrl(String(docId));

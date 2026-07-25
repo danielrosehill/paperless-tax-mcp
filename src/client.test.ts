@@ -69,3 +69,31 @@ test("findKey searches nested structures", () => {
   assert.equal(findKey({ a: { b: [{ sID: "abc" }] } }, "sID"), "abc");
   assert.equal(findKey({ a: 1 }, "sID"), undefined);
 });
+
+test("sidecarFor replaces presigned URLs with stable S3 keys", async () => {
+  const { sidecarFor } = await import("./export.js");
+  const doc = {
+    id: "abc",
+    iAmount: 10341,
+    sDocURLEdit: "https://ezradb.s3.eu-west-1.amazonaws.com/documents/2506/uid/k_1000.jpg?X-Amz-Signature=aaa",
+    sDocTNURL: "https://ezradb.s3.eu-west-1.amazonaws.com/documents/2506/uid/k_360.jpg?X-Amz-Signature=bbb",
+    aDocURLs: [
+      "https://ezradb.s3.eu-west-1.amazonaws.com/documents/2506/uid/k_1000.jpg?X-Amz-Signature=ccc",
+      "https://ezradb.s3.eu-west-1.amazonaws.com/documents/2506/uid/k_1.jpg?X-Amz-Signature=ddd",
+    ],
+  };
+  const out = sidecarFor(doc);
+  // No signature survives — otherwise every run rewrites every sidecar.
+  assert.ok(!JSON.stringify(out).includes("X-Amz-Signature"));
+  assert.equal(out.sDocURLEdit, undefined);
+  assert.deepEqual(out.aDocKeys, [
+    "documents/2506/uid/k_1.jpg",
+    "documents/2506/uid/k_1000.jpg",
+    "documents/2506/uid/k_360.jpg",
+  ]);
+  assert.equal(out.iAmount, 10341);
+
+  // Re-signing the same document must produce an identical sidecar.
+  const resigned = { ...doc, sDocURLEdit: doc.sDocURLEdit.replace("aaa", "zzz") };
+  assert.deepEqual(sidecarFor(resigned), out);
+});
