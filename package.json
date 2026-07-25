@@ -1,0 +1,52 @@
+{
+  "name": "paperless-tax-mcp",
+  "version": "0.1.0",
+  "description": "Unofficial MCP server for paperless.tax, the Israeli bookkeeping platform",
+  "type": "module",
+  "bin": {
+    "paperless-tax-mcp": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build",
+    "start": "node dist/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mcp",
+    "modelcontextprotocol",
+    "paperless",
+    "paperless.tax",
+    "bookkeeping",
+    "accounting",
+    "israel",
+    "expenses"
+  ],
+  "author": "Daniel Rosehill",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/danielrosehill/paperless-tax-mcp.git"
+  },
+  "homepage": "https://github.com/danielrosehill/paperless-tax-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/danielrosehill/paperless-tax-mcp/issues"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.6.0"
+  }
+}

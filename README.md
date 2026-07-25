@@ -18,31 +18,40 @@ The value here is as much [`docs/api-surface.md`](docs/api-surface.md) as the co
 public documentation of this API exists anywhere, so the map is the point. The server
 grows as the surface gets documented.
 
-## Install
+## Use
 
-```bash
-uv venv .venv && source .venv/bin/activate
-uv pip install -e .
-```
-
-## Configure
-
-```bash
-export PAPERLESS_TOKEN=...     # bearer token (see the auth caveat above)
-export PAPERLESS_USER_ID=...   # optional; `whoami` discovers it
-```
-
-Register with an MCP client (stdio):
+Register with any MCP client — Claude Code, Claude Desktop, or a gateway. No install step:
 
 ```json
 {
   "mcpServers": {
     "paperless-tax": {
-      "command": "paperless-tax-mcp",
+      "command": "npx",
+      "args": ["-y", "paperless-tax-mcp"],
       "env": { "PAPERLESS_TOKEN": "..." }
     }
   }
 }
+```
+
+Claude Code, in one line:
+
+```bash
+claude mcp add paperless-tax --env PAPERLESS_TOKEN=... -- npx -y paperless-tax-mcp
+```
+
+### Configuration
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `PAPERLESS_TOKEN` | yes | Bearer token — see the auth caveat above |
+| `PAPERLESS_USER_ID` | no | 10-char account id; `whoami` discovers it |
+| `PAPERLESS_BASE_URL` | no | Defaults to `https://api.paperless.tax/` |
+
+### From source
+
+```bash
+npm install && npm run build && node dist/index.js
 ```
 
 ## Tools
