@@ -1,6 +1,6 @@
 {
   "name": "paperless-tax-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Unofficial MCP server and CLI for paperless.tax, the Israeli bookkeeping platform",
   "type": "module",
   "bin": {

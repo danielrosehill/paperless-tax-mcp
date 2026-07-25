@@ -48,18 +48,32 @@ claude mcp add paperless-tax --env PAPERLESS_TOKEN=... -- npx -y paperless-tax-m
 
 ## Use as a CLI
 
-The same client, for exports and poking at the API:
+The same client, for exports and poking at the API. Install it once so the
+`paperless-tax` binary is on your PATH:
 
 ```bash
+npm install -g paperless-tax-mcp
 export PAPERLESS_TOKEN=...
 
-npx paperless-tax whoami                       # verify the token, print the account id
-npx paperless-tax probe                        # hit each read endpoint, report what answers
-npx paperless-tax list --type 1                # expenses only
-npx paperless-tax list --from 2025-01 --to 2025-12
-npx paperless-tax export --out export/         # files plus metadata sidecars
-npx paperless-tax raw POST documents/get/downloadurl --json '{"sDocID":"..."}'
+paperless-tax whoami                       # verify the token, print the account id
+paperless-tax probe                        # hit each read endpoint, report what answers
+paperless-tax list --type 1                # expenses only
+paperless-tax list --from 2025-01 --to 2025-12
+paperless-tax export --out export/         # files plus metadata sidecars
+paperless-tax raw POST documents/get/downloadurl --json '{"sDocID":"..."}'
 ```
+
+To run it without installing, `--package` is **required**:
+
+```bash
+npx --package paperless-tax-mcp paperless-tax export --out export/
+```
+
+Plain `npx paperless-tax …` would look for a *package* named `paperless-tax`, which is
+not this one. And `npx paperless-tax-mcp paperless-tax …` is worse than an error: with two
+binaries in the package, npx runs the one matching the package name — the MCP server —
+treating `paperless-tax` as an argument. It waits on stdio, reads EOF, and exits 0 having
+done nothing, which is indistinguishable from a successful run that exported nothing.
 
 `export` writes `{docid}.pdf` plus a `{docid}.json` sidecar under
 `export/expenses/{YYYY}/{YYYY-MM}/`, with a `manifest.jsonl` index. It is resumable —
