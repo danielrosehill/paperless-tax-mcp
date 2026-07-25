@@ -1,12 +1,18 @@
 {
   "name": "paperless-tax-mcp",
-  "version": "0.1.0",
-  "description": "Unofficial MCP server for paperless.tax, the Israeli bookkeeping platform",
+  "version": "0.2.0",
+  "description": "Unofficial MCP server and CLI for paperless.tax, the Israeli bookkeeping platform",
   "type": "module",
   "bin": {
-    "paperless-tax-mcp": "dist/index.js"
+    "paperless-tax-mcp": "dist/index.js",
+    "paperless-tax": "dist/cli.js"
   },
   "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./export": "./dist/export.js"
+  },
   "files": [
     "dist",
     "docs",
@@ -16,7 +22,8 @@
   "scripts": {
     "build": "tsc",
     "prepublishOnly": "npm run build",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "npm run build && node --test dist/*.test.js"
   },
   "engines": {
     "node": ">=18"

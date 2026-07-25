@@ -9,7 +9,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { PaperlessClient, PaperlessError } from "./client.js";
+import { PaperlessClient, PaperlessError, toPeriod } from "./client.js";
 
 let client: PaperlessClient | undefined;
 
@@ -47,36 +47,52 @@ export function createServer(): McpServer {
 
   server.tool(
     "list_documents",
-    "List documents in a date range via `POST bydate`. Endpoint confirmed; the request " +
-      "body is INFERRED (sUserID, sDateStart, sDateEnd, optional iType) and dates are " +
-      "assumed YYYY-MM-DD. An empty result may mean the range is genuinely empty OR that " +
-      "a parameter name is wrong — this API answers a bad parameter with an empty list " +
-      "rather than an error. Verify a non-empty range against the web UI before trusting " +
-      "a count.",
+    "List documents via `POST documents/get/bydate`. Confirmed against the live API. " +
+      "Periods are YYMM strings, NOT ISO dates — pass 2506 for June 2025. Both are " +
+      "optional and default to the app's own unbounded range (1001..2912), which returns " +
+      "the entire account history in one response: there is no pagination, and the records " +
+      "are complete, so do NOT follow up with get_document for each one. Amounts are " +
+      "integer agorot (iAmount 10341 = ₪103.41).",
     {
-      date_start: z.string().describe("Start date, assumed YYYY-MM-DD"),
-      date_end: z.string().describe("End date, assumed YYYY-MM-DD"),
-      doc_type: z.number().int().optional().describe("iType filter; meaning not yet mapped"),
+      period_start: z
+        .string()
+        .optional()
+        .describe("YYMM, e.g. 2506. Also accepts YYYY-MM-DD or YYYY-MM. Default 1001"),
+      period_end: z.string().optional().describe("YYMM. Default 2912"),
+      doc_type: z
+        .number()
+        .int()
+        .optional()
+        .describe("iDocType filter: 1 expense, 2 income, 3 other. Applied client-side"),
     },
-    ({ date_start, date_end, doc_type }) =>
-      call(() => getClient().byDate(date_start, date_end, doc_type)),
+    ({ period_start, period_end, doc_type }) =>
+      call(async () => {
+        const docs = await getClient().byDate({
+          periodStart: period_start ? toPeriod(period_start) : undefined,
+          periodEnd: period_end ? toPeriod(period_end) : undefined,
+        });
+        return doc_type === undefined ? docs : docs.filter((doc) => doc.iDocType === doc_type);
+      }),
   );
 
   server.tool(
     "get_document",
-    "Fetch one document's detail via `GET document/{id}`. Response shape inferred.",
-    { doc_id: z.string().describe("sDocID") },
+    "Fetch one document via `GET documents/get/document/{id}`. Returns exactly the same " +
+      "fields as list_documents, so this is for spot checks — not for looping over a list.",
+    { doc_id: z.string().describe("Document id (the `id`/`sID` field)") },
     ({ doc_id }) => call(() => getClient().document(doc_id)),
   );
 
   server.tool(
     "get_download_url",
-    "Resolve a document to a fetchable URL via `POST downloadurl`. Returns a presigned S3 " +
-      "URL that expires. Do not send an Authorization header when fetching it — the " +
-      "signature does not cover one.",
+    "Resolve a document to its PDF via `POST documents/get/downloadurl`. Returns a " +
+      "presigned S3 URL valid for 2 hours. Do not send an Authorization header when " +
+      "fetching it — the signature does not cover one. This PDF is the document itself; " +
+      "the aDocURLs/sDocURLEdit fields in a listing are lossy JPEG page renders capped at " +
+      "1000px. Records with nothing scanned against them have no PDF and this call fails.",
     {
-      doc_id: z.string().describe("sDocID"),
-      english: z.boolean().optional().describe("bIsEng — request the English rendering"),
+      doc_id: z.string().describe("Document id"),
+      english: z.boolean().optional().describe("bIsEng — request the _eng.pdf variant"),
     },
     ({ doc_id, english }) => call(() => getClient().downloadUrl(doc_id, english ?? false)),
   );
@@ -91,8 +107,11 @@ export function createServer(): McpServer {
   server.tool(
     "raw_request",
     "Call an arbitrary endpoint — the escape hatch for mapping unknown surface. `path` is " +
-      "relative to the API base (e.g. `documents/get/search`). Prefer a named tool where " +
-      "one exists. Pass sUserID as the literal \"auto\" to have it filled in.",
+      "relative to the API base and MUST include the controller prefix (e.g. " +
+      "`documents/get/searchdp`, not `searchdp`); root-level paths return 404. Prefer a " +
+      'named tool where one exists. Pass sUserID as the literal "auto" to have it filled ' +
+      "in. A 503 carrying NotImplementedException means the route exists but the feature " +
+      "does not, so retrying will not help.",
     {
       method: z.string().describe("GET or POST"),
       path: z.string().describe("Path relative to https://api.paperless.tax/"),
